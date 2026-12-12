@@ -2,12 +2,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import {
-  FAKE_CLAUDE_SESSION,
-  FAKE_CLAUDE_VERSION,
-  fakeClaudeEnv,
-  useIsolation,
-} from "../src/index.ts";
+import { FAKE_CLAUDE_SESSION, fakeClaudeEnv, useIsolation } from "../src/index.ts";
 import { Driver, type Frame, isType } from "./driver.ts";
 
 function claude(env: Record<string, string>, args: string[] = []): Driver {
@@ -137,13 +132,9 @@ describe("the fake claude companion", () => {
     const agent = claude({ ...iso.env, ...fakeClaudeEnv(iso.dir, { record }) }, ["--model", "m"]);
     await agent.end();
     expect(JSON.parse(readFileSync(record, "utf8")).argv).toEqual(["--model", "m"]);
-    // The inventory probe is the one thing the fake CLI answers, because a hub has to be able to
-    // learn that a CLI is installed before it offers the harness. Nothing else runs, so no test can
-    // reach a real CLI and pass on a machine that has one.
-    expect(String(execFileSync("claude", ["--version"], { env: iso.env, stdio: "pipe" }))).toBe(
-      `${FAKE_CLAUDE_VERSION}\n`,
-    );
-    expect(() => execFileSync("claude", ["-p", "hello"], { env: iso.env, stdio: "pipe" })).toThrow(
+    // Nothing of the real CLI runs, `--version` included: the harness probes the Agent SDK instead
+    // (ADR 0034), so a test that wants a claude session offered overrides `detect`.
+    expect(() => execFileSync("claude", ["--version"], { env: iso.env, stdio: "pipe" })).toThrow(
       expect.objectContaining({ status: 127 }),
     );
   });

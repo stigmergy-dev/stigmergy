@@ -87,7 +87,7 @@ pnpm format         # Biome --write, before `pnpm check`
 ## Tests
 
 - **Never drive a real agent in a test.** `@stigmergy-dev/testing` has fake harnesses (`pi`,
-  `claude-host`, and a `claude` CLI that answers `--version` and refuses everything else), an
+  `claude-host`, and a `claude` CLI that refuses everything), an
   in-process fake hostd, and `isolate()` /
   `useIsolation()`, which gives a test a private `HOME` and XDG directories plus an environment with
   the fakes first on `PATH`.

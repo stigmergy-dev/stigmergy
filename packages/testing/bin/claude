@@ -2,15 +2,8 @@
 # The real claude CLI is not faked: a test that reaches it would pass locally and fail on a
 # machine without it. Drive the companion (claude-host) instead.
 #
-# `--version` is the one thing answered, because it is the probe that tells the hub a CLI is
-# installed (`CLAUDE_PROBE` in the claude harness). It prints a version and nothing else; it never
-# reaches a model, a session or an SDK. The value matches `FAKE_CLAUDE_VERSION` in
-# src/fake-claude/env.ts.
-case "$1" in
-  --version)
-    echo "2.1.345-fake"
-    exit 0
-    ;;
-esac
+# The harness does not probe this at all: a claude session needs the Agent SDK, not the CLI, so a hub
+# learns whether one can start from the SDK probe and a test overrides `detect` (ADR 0034). Nothing
+# here runs, `--version` included.
 echo "claude: not available under test isolation; use the fake claude-host" >&2
 exit 127

@@ -5,7 +5,8 @@
 //
 // - A test that spawns the real agent passes on a machine that has one and fails on one
 //   that doesn't. The fakes come first on PATH, and `claude` (the CLI, which isn't faked)
-//   answers only `--version`, the inventory probe, and refuses to run anything.
+//   refuses to run anything at all — no harness probes it, since a claude session needs the
+//   Agent SDK, so a test that wants one offered overrides `detect` (ADR 0034).
 // - Tests that share a state dir interfere: whatever adopts the relays it finds there stops
 //   another test's agent mid-run, and nothing in the logs says who did it.
 //

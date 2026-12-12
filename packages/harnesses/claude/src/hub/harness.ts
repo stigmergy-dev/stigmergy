@@ -19,6 +19,7 @@ import type {
   SpawnContext,
   SpawnRequest,
 } from "@stigmergy-dev/protocol";
+import { sdkProbe } from "../shared/sdk.ts";
 import { initialTranslateState, translate } from "./translate.ts";
 
 /**
@@ -43,8 +44,13 @@ export const CLAUDE_CAPABILITIES: readonly Capability[] = [
   "usageLimits",
 ];
 
-/** What hostd's `inventory` runs to learn the CLI's version. The SDK is the recipe's to probe. */
-const CLAUDE_PROBE: string[] = ["claude", "--version"];
+/**
+ * What hostd's `inventory` runs to learn whether a claude session can start: a probe for the Agent SDK,
+ * not for the CLI (ADR 0034). The SDK runs its own vendored CLI, so `claude --version` answers a
+ * question nobody asked — a host can have the CLI and no SDK, and one with the SDK and no CLI runs
+ * fine. The `version` a client shows is therefore the SDK's.
+ */
+const CLAUDE_PROBE: string[] = sdkProbe();
 
 /**
  * The companion bundle this build ships: tsdown's one file (`pnpm build:companions`, ADR 0003). The

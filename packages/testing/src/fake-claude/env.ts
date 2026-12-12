@@ -10,12 +10,6 @@ export const FAKE_CLAUDE_ENV = {
 export const FAKE_CLAUDE_SESSION = "fake-claude-session";
 
 /**
- * What the refusing `claude` in `bin/` answers to `--version`: the hub's inventory probe, which is
- * how a host says a CLI is installed. It is a shell script, so the same string is written there too.
- */
-export const FAKE_CLAUDE_VERSION = "2.1.345-fake";
-
-/**
  * The frames a claude companion writes (ADR 0032). The fake is how a hub test drives them, and the
  * real companion is held to the same list: a frame type outside it is either a typo or a change that
  * has to reach this file, the fake and the translator in one pull request.

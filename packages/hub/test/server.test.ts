@@ -14,7 +14,6 @@ import {
   type StoredEvent,
 } from "@stigmergy-dev/protocol";
 import {
-  FAKE_CLAUDE_VERSION,
   FakeHost,
   fakeClaudeCompanion,
   HostdClient,
@@ -1110,6 +1109,11 @@ describe("spawning a session", () => {
     expect(wire.of("harnesses")[0]?.items).toContainEqual(
       expect.objectContaining({ name: "pi", installed: true, version: "0.0.0-fake" }),
     );
+    // claude is carried but not offered: an isolated HOME has no Agent SDK, so the probe answers null
+    // and a client is never shown a harness whose sessions cannot start (ADR 0034).
+    expect(wire.of("harnesses")[0]?.items).toContainEqual(
+      expect.objectContaining({ name: "claude", installed: false }),
+    );
 
     wire.send({ type: "spawn", id: 1, harness: "pi", cwd: opened.iso.home });
     await wire.until((frames) =>
@@ -1200,9 +1204,20 @@ describe("spawning a session", () => {
 // bundle needs a build and an SDK, so these tests hand the hub the fake companion instead — the same
 // bytes, the same install, a process that answers without either.
 describe("a harness with a companion", () => {
-  /** The real claude harness, shipping the fake companion the relay can actually run here. */
+  /** The SDK version these tests report, obviously fake because no SDK is installed for them. */
+  const FAKE_SDK_VERSION = "0.0.0-fake-sdk";
+
+  /**
+   * The real claude harness, shipping the fake companion the relay can actually run here. `detect`
+   * is overridden too: the probe answers for the Agent SDK, not the CLI (ADR 0034), and a fake host
+   * is exactly the seam where what the probe would have said is stated instead of run.
+   */
   function withFakeCompanion(harness: Harness = claudeHarness): Harness {
-    return { ...harness, companion: { name: "claude", bundle: () => fakeClaudeCompanion() } };
+    return {
+      ...harness,
+      detect: () => ({ installed: true, version: FAKE_SDK_VERSION }),
+      companion: { name: "claude", bundle: () => fakeClaudeCompanion() },
+    };
   }
 
   it("installs the bundle by hash, then spawns the relay under it", async () => {
@@ -1213,10 +1228,10 @@ describe("a harness with a companion", () => {
     const wire = await connect(opened.hub);
     await wire.until((frames) => frames.some((frame) => frame.type === "harnesses"));
 
-    // The CLI probe is answered by the fake `claude` on PATH, so the host says it is installed and
-    // this build says it can ship a companion: the pair a client needs before it offers one.
+    // The fake host reports an SDK, so the host says a session can start and this build says it can
+    // ship a companion: the pair a client needs before it offers one.
     expect(wire.of("harnesses")[0]?.items).toContainEqual(
-      expect.objectContaining({ name: "claude", installed: true, version: FAKE_CLAUDE_VERSION }),
+      expect.objectContaining({ name: "claude", installed: true, version: FAKE_SDK_VERSION }),
     );
 
     wire.send({ type: "spawn", id: 1, harness: "claude", cwd: opened.iso.home });
@@ -1296,7 +1311,7 @@ describe("a harness with a companion", () => {
 
   it("refuses a harness whose companion this build cannot ship, before a row exists", async () => {
     const unbuilt: Harness = {
-      ...claudeHarness,
+      ...withFakeCompanion(),
       companion: {
         name: "claude",
         bundle: () => {

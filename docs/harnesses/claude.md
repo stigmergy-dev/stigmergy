@@ -33,6 +33,27 @@ command mapping and the translator from the companion's frames;
   reindex reproduce a transcript rather than resemble one. It adds a `mode` event for the permission
   mode's two writers, and one named notice per record type it cannot draw.
 
+## Installing the Agent SDK
+
+A claude session needs the **Agent SDK**, not the `claude` CLI — the SDK runs its own vendored CLI, so
+a host can have either without the other (ADR 0034). This repository never depends on the SDK and
+never installs it: one copy per host, by a recipe, into the path both halves of this harness derive
+(`packages/harnesses/claude/src/shared/sdk.ts`):
+
+```sh
+npm install --prefix "${XDG_DATA_HOME:-$HOME/.local/share}/stigmergy/harnesses/claude/sdk" \
+  @anthropic-ai/claude-agent-sdk
+```
+
+- **The hub's probe answers for that package.** It is an argv hostd runs on the host, computing the
+  path from that host's own environment and printing the SDK's version; when it resolves nothing the
+  harness is not offered at all, instead of offered and then refused.
+- **The companion loads it from the same path**, `createRequire(<base>)` first and its own neighbours
+  second (a checkout with the SDK in its `node_modules`), and an unresolvable SDK is one `host_error`
+  naming both places and the command above.
+- **Authentication is the host's**: `ANTHROPIC_API_KEY` in the relay's environment — which is hostd's
+  — or the CLI's stored login. A key is never passed on a command line, and the hub never holds one.
+
 ## The companion
 
 Its frames are the vocabulary in `CLAUDE_FRAME_TYPES`

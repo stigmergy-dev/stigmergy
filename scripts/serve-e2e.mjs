@@ -59,12 +59,17 @@ const log = new EventLog(db);
 
 // The claude harness ships the SDK companion, which needs a build and the Agent SDK on the host; a
 // spec drives the fake companion instead (ADR 0012), installed by the hub's own path so the install,
-// the hash and the spawn are the real ones.
+// the hash and the spawn are the real ones. `detect` is overridden with it: the probe answers for the
+// Agent SDK (ADR 0034), so a fake host states what that probe would have said rather than running it.
 const claudeBundle = join(iso.dir, "claude-fake.mjs");
 writeFileSync(claudeBundle, fakeClaudeCompanion());
 const registry = new HarnessRegistry([
   piHarness,
-  { ...claudeHarness, companion: { name: "claude", bundle: () => readFileSync(claudeBundle) } },
+  {
+    ...claudeHarness,
+    detect: () => ({ installed: true, version: "0.0.0-fake-sdk" }),
+    companion: { name: "claude", bundle: () => readFileSync(claudeBundle) },
+  },
 ]);
 
 const session = createSession(db, { host: SEED_HOST, harness: SEED_HARNESS, cwd });

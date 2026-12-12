@@ -1,6 +1,7 @@
 import { CAPABILITIES, type Inventory, type SessionInfo } from "@stigmergy-dev/protocol";
 import { describe, expect, it } from "vitest";
 import { CLAUDE_CAPABILITIES, claudeHarness } from "../src/index.ts";
+import { sdkProbe } from "../src/shared/sdk.ts";
 
 // What the hub asks of this harness and what it answers: the capability list a client renders from,
 // the argv the companion is started with, and the frame each command becomes. Nothing here needs a
@@ -38,13 +39,16 @@ describe("what claude declares", () => {
     expect(CLAUDE_CAPABILITIES).not.toContain("thinkingLevels");
   });
 
-  it("is detected from the CLI's own version, and only that", () => {
-    expect(claudeHarness.detect(inventory("2.1.345"))).toEqual({
+  it("is detected from the Agent SDK, not from the CLI", () => {
+    // The SDK runs its own vendored CLI, so `claude --version` answers a question nobody asked: a
+    // host with the CLI and no SDK cannot run a session, and one with the SDK and no CLI can
+    // (ADR 0034). What the probe prints is the SDK's version, and that is what a client shows.
+    expect(claudeHarness.detect(inventory("0.3.341"))).toEqual({
       installed: true,
-      version: "2.1.345",
+      version: "0.3.341",
     });
     expect(claudeHarness.detect(inventory(undefined))).toEqual({ installed: false });
-    expect(claudeHarness.probe).toEqual(["claude", "--version"]);
+    expect(claudeHarness.probe).toEqual(sdkProbe());
   });
 });
 

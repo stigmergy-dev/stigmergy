@@ -5,8 +5,10 @@
 // and nowhere else, because it is a host tool: a machine without it can still run a hub, and a
 // session that tries gets one frame saying what is missing rather than a process that dies quietly.
 
-import { resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
+import { join, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { SDK_PACKAGE, sdkBase, sdkInstallCommand } from "../shared/sdk.ts";
 import { ClaudeHost, type QueryFactory, type QueryHandle } from "./host.ts";
 
 type Json = Record<string, unknown>;
@@ -53,18 +55,66 @@ function emptyTo(raw: string | undefined): string | undefined {
   return raw === undefined || raw.length === 0 ? undefined : raw;
 }
 
-/** The SDK's own package name, so a host that lacks it is told exactly what to install. */
-export const SDK_PACKAGE = "@anthropic-ai/claude-agent-sdk";
+/** What the companion needs from the SDK, and the only shape of it this repository names. */
+export interface SdkModule {
+  query: (options: { prompt: unknown; options: Json }) => QueryHandle;
+}
 
-async function loadQuery(): Promise<QueryFactory> {
-  // Through a variable because the SDK is a host tool, not a dependency of this repository: it is
-  // resolved at run time on the machine that owns the session, so nothing here may typecheck it and
-  // the bundle has to be told to leave the specifier alone.
+/**
+ * The SDK, from the recipe's copy first and from beside this bundle second (ADR 0034). The two are
+ * separate cases on purpose: a copy that is there and will not load is not the same failure as no copy
+ * at all, and a message that called both "nothing there" would send an operator to reinstall a package
+ * they already have.
+ *
+ * `beside` is injected so the order is something a test can hold: it is the bare import in a running
+ * companion, and a recorder in a test.
+ */
+export async function loadSdk(base: string, beside: () => Promise<SdkModule>): Promise<SdkModule> {
+  // Resolved rather than required, so an ESM-only package loads the way its own `exports` says.
+  let at: string | undefined;
+  let resolved: unknown;
+  try {
+    at = createRequire(join(base, "noop.cjs")).resolve(SDK_PACKAGE);
+  } catch (error) {
+    resolved = error;
+  }
+  if (at !== undefined) {
+    try {
+      return (await import(pathToFileURL(at).href)) as SdkModule;
+    } catch (error) {
+      throw new Error(
+        `the Agent SDK at ${at} would not load: ${describe(error)}. One copy per host installs ` +
+          `with: ${sdkInstallCommand(base)}`,
+      );
+    }
+  }
+  try {
+    return await beside();
+  } catch (error) {
+    throw new Error(
+      `no Agent SDK for this host: nothing at ${base} (${describe(resolved)}), and nothing beside ` +
+        `this file either (${describe(error)}). One copy per host installs with: ` +
+        sdkInstallCommand(base),
+    );
+  }
+}
+
+/**
+ * The SDK's query, wrapped as the factory the host takes. `env` is the host's — the machine that owns
+ * the session — and defaults to this process's, which is the host's when the companion runs under the
+ * relay.
+ */
+export async function loadQuery(env: NodeJS.ProcessEnv = process.env): Promise<QueryFactory> {
+  const base = sdkBase(env);
+  // Through a variable so the bundler leaves the specifier alone: the SDK is a host tool, never a
+  // dependency of this repository.
   const specifier = SDK_PACKAGE;
-  const sdk = (await import(specifier)) as {
-    query: (options: { prompt: unknown; options: Json }) => QueryHandle;
-  };
+  const sdk = await loadSdk(base, () => import(specifier) as Promise<SdkModule>);
   return (options, prompt) => sdk.query({ prompt, options }) as unknown as QueryHandle;
+}
+
+function describe(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
 
 /**
@@ -92,11 +142,8 @@ async function main(): Promise<void> {
   try {
     query = await loadQuery();
   } catch (error) {
-    fail(
-      `${SDK_PACKAGE} is not installed for this host: ${
-        error instanceof Error ? error.message : String(error)
-      }`,
-    );
+    // The message is the whole sentence already: where it looked, and the install that fixes it.
+    fail(describe(error));
     exitAfterFlush(1);
     return;
   }
